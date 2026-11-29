@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Prepares this computer for the workshop "From Green Build to Broken Peak" (DevOpsCon Munich 2026).
+# Prepares this computer for the workshop of DevOpsCon Munich 2026:
+# "Green API load test but lagging consumers – CI performance gates for distributed and asynchronous platforms".
 #
 #   ./preflight.sh                  step by step: you decide before each step
 #   ./preflight.sh --yes            every step without asking (the terms still need --accept-terms)
@@ -24,7 +25,7 @@ TOTAL_STEPS=5
 CURRENT_STEP=0
 
 usage() {
-  sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 }
 
@@ -228,7 +229,7 @@ main() {
   parse_args "$@"
   exec > >(tee "$ROOT_DIR/preflight.log") 2>&1
 
-  printf '%sPreparing your computer for the workshop "From Green Build to Broken Peak"%s\n' "$BOLD" "$RESET"
+  printf 'Preparing your computer for the workshop\n%s"Green API load test but lagging consumers – CI performance gates for distributed and asynchronous platforms"%s\n' "$BOLD" "$RESET"
   info "DevOpsCon Munich 2026"
   info ""
   info "This takes 10 to 30 minutes, depending on your network. The workshop needs 15 GB free inside Docker"

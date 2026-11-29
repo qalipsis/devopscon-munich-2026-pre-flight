@@ -1,6 +1,8 @@
 # DevOpsCon Munich 2026 — pre-flight
 
-Prepare your computer for the workshop **"From Green Build to Broken Peak"**, at home, before the day.
+Prepare your computer for the workshop
+**"Green API load test but lagging consumers – CI performance gates for distributed and asynchronous platforms"**,
+at home, before the day.
 
 The workshop runs a complete system on your computer: services, Kafka, a database, monitoring, and the
 load-testing tool. All of it comes as Docker images, about 8 GB. The network of a conference
