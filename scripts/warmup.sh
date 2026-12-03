@@ -14,25 +14,67 @@ pick_runner() {
   printf '%s\n' "${GRADLE_RUNNER:-docker}"
 }
 
-# Hides two harmless messages of the annotation processors, which only worry people.
+# Everything Gradle prints, unfiltered: attach it to your question when this step fails.
+GRADLE_LOG="$ROOT_DIR/warmup.log"
+
+# Gradle options: --quiet hides the progress. GRADLE_DEBUG=1 shows everything, with the stack traces.
+gradle_options() {
+  if [[ -n "${GRADLE_DEBUG:-}" ]]; then
+    printf '%s\n' --console=plain --info --stacktrace
+  else
+    printf '%s\n' --console=plain --quiet
+  fi
+}
+
+# Hides two harmless messages of the annotation processors, which only worry people. The whole output goes
+# to warmup.log. When the build fails, says why as far as the exit code tells, with the end of the log.
 quiet_gradle() {
   local status
+  # errexit would end the script at a failed build, before its exit code is read and explained.
+  set +e
   # Java 24 and later warn about the native library Gradle 8 loads in its launcher: harmless.
-  "$@" 2>&1 | { grep -vE "RELEASE_20|Using JSON as default serializer|^WARNING: (A restricted method|java.lang.System::load|Use --enable-native-access|Restricted methods)|^$" || true; }
+  "$@" 2>&1 | tee -a "$GRADLE_LOG" |
+    { grep -vE "RELEASE_20|Using JSON as default serializer|^WARNING: (A restricted method|java.lang.System::load|Use --enable-native-access|Restricted methods)|^$" || true; }
   status="${PIPESTATUS[0]}"
+  set -e
+  ((status == 0)) || explain_failure "$status"
   return "$status"
+}
+
+explain_failure() {
+  local status="$1"
+  info ""
+  fail "Gradle stopped with the exit code $status."
+  case "$status" in
+    137) info "  The container was stopped for lack of memory. Give Docker at least 5 GB of memory, then run again." ;;
+    126) info "  ./gradlew could not be started. If you downloaded this folder as a ZIP, run: chmod +x warmup/gradlew jdk/gradlew" ;;
+    127) info "  A command was not found. With Git on Windows, check that the files keep their Unix line endings:" \
+      && info "  git config --global core.autocrlf input, then download this folder again." ;;
+    125) info "  Docker could not start the container: read the Docker message above." ;;
+  esac
+  if [[ -s "$GRADLE_LOG" ]]; then
+    info "  The last lines of $GRADLE_LOG:"
+    tail -n 20 "$GRADLE_LOG" | sed 's/^/    /'
+  else
+    info "  Gradle printed nothing."
+  fi
+  info "  To see everything Gradle does, run this step again with: GRADLE_DEBUG=1 scripts/warmup.sh"
+  info "  This step can be skipped: Gradle then downloads its files during the workshop, which takes longer."
 }
 
 main() {
   local runner
   runner="$(pick_runner)"
   title "Preparing the Gradle build"
+  : >"$GRADLE_LOG"
+  local options=() option
+  while IFS= read -r option; do options+=("$option"); done < <(gradle_options)
 
   case "$runner" in
     local)
       (($(java_major) >= 8)) || die "GRADLE_RUNNER=local needs Java on this computer. Leave it unset to use a container."
       info "Gradle runs on this computer, with your Java $(java_major). Files go to ~/.gradle."
-      (cd "$WARMUP_DIR" && quiet_gradle ./gradlew --console=plain --quiet build -x test)
+      (cd "$WARMUP_DIR" && quiet_gradle ./gradlew "${options[@]}" build -x test)
       ;;
     docker)
       require_docker
@@ -45,7 +87,7 @@ main() {
         -v "$GRADLE_CACHE_VOLUME:/gradle-home" \
         -e GRADLE_USER_HOME=/gradle-home \
         -w /warmup \
-        "$GRADLE_IMAGE" ./gradlew --console=plain --quiet build -x test
+        "$GRADLE_IMAGE" ./gradlew "${options[@]}" build -x test
       ;;
     *) die "GRADLE_RUNNER must be 'docker' (the default) or 'local'." ;;
   esac
@@ -59,7 +101,9 @@ main() {
 prepare_local_jdk() {
   (($(java_major) >= 8)) || return 0
   info "You have Java $(java_major): Gradle and JDK 21 are also prepared for this computer, in ~/.gradle."
-  (cd "$JDK_DIR" && quiet_gradle ./gradlew --console=plain --quiet prepare)
+  local options=() option
+  while IFS= read -r option; do options+=("$option"); done < <(gradle_options)
+  (cd "$JDK_DIR" && quiet_gradle ./gradlew "${options[@]}" prepare)
 }
 
 main "$@"

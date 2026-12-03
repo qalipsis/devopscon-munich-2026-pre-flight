@@ -5,6 +5,7 @@
 #   ./preflight.sh                  step by step: you decide before each step
 #   ./preflight.sh --yes            every step without asking (the terms still need --accept-terms)
 #   ./preflight.sh --accept-terms   accept the terms of the workshop images without being asked
+#   ./preflight.sh --skip=gradle    skip steps, by name: check, terms, pull, gradle, clone (comma-separated)
 #
 # Every step is also a script of its own in scripts/, which you can run again at any time.
 # The output is also written to preflight.log.
@@ -18,6 +19,7 @@ GRADLE_DISK="up to 1 GB"
 
 ASSUME_YES=false
 ACCEPT_TERMS=false
+SKIP_STEPS=","
 TERMS_ACCEPTED=false
 STEP_NAMES=()
 STEP_RESULTS=()
@@ -25,7 +27,7 @@ TOTAL_STEPS=5
 CURRENT_STEP=0
 
 usage() {
-  sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 }
 
@@ -35,6 +37,7 @@ parse_args() {
     case "$arg" in
       --yes | -y) ASSUME_YES=true ;;
       --accept-terms) ACCEPT_TERMS=true ;;
+      --skip=*) SKIP_STEPS+="${arg#--skip=},"; check_step_names "${arg#--skip=}" ;;
       --help | -h) usage ;;
       *) die "Unknown option '$arg'. Use --help to see the options." ;;
     esac
@@ -42,6 +45,16 @@ parse_args() {
   if [[ "$ASSUME_YES" == false && ! -t 0 ]]; then
     die "This script asks questions, but it cannot read your answers here. Run it in a terminal, or add --yes."
   fi
+}
+
+STEP_IDS=(check terms pull gradle clone)
+
+check_step_names() {
+  local name names=()
+  IFS=, read -ra names <<<"$1"
+  for name in "${names[@]}"; do
+    [[ " ${STEP_IDS[*]} " == *" $name "* ]] || die "Unknown step '$name' in --skip. The steps are: ${STEP_IDS[*]}."
+  done
 }
 
 # Prints one block of the explanation of a step, indented.
@@ -59,6 +72,10 @@ start_step() {
 
 confirm_step() {
   info ""
+  if [[ "$SKIP_STEPS" == *",${STEP_IDS[CURRENT_STEP - 1]},"* ]]; then
+    info "Skipped with --skip=${STEP_IDS[CURRENT_STEP - 1]}."
+    return 1
+  fi
   [[ "$ASSUME_YES" == true ]] && return 0
   local answer
   while true; do
@@ -76,20 +93,31 @@ confirm_step() {
 
 record() { STEP_RESULTS+=("$1"); }
 
-# Runs a step script and records how it ended.
+# Runs a step script and records how it ended. When it fails, you can run it again, skip it, or stop.
 run_step() {
-  if "$@"; then
-    record "done"
-  else
-    record failed
+  local answer
+  while true; do
+    if "$@"; then
+      record "done"
+      return
+    fi
     info ""
     warn "This step did not end well. Read the messages above."
-    [[ "$ASSUME_YES" == true ]] && return
-    local answer
-    printf 'Press %sEnter%s to continue with the next step, %sq%s to stop here: ' "$BOLD" "$RESET" "$BOLD" "$RESET"
+    if [[ "$ASSUME_YES" == true ]]; then
+      record failed
+      return
+    fi
+    info "You can skip it and continue: the other steps do not need it. In a later run, skip it at once with"
+    info "  ./preflight.sh --skip=${STEP_IDS[CURRENT_STEP - 1]}"
+    printf 'Press %sEnter%s to skip it and continue, %sr%s to run it again, %sq%s to stop here: ' \
+      "$BOLD" "$RESET" "$BOLD" "$RESET" "$BOLD" "$RESET"
     read -r answer || answer=q
-    [[ "$answer" == q || "$answer" == Q ]] && finish "stopped"
-  fi
+    case "$answer" in
+      r | R) info "" ;;
+      q | Q) record failed; finish "stopped" ;;
+      *) record failed; return ;;
+    esac
+  done
 }
 
 step_check() {
@@ -120,6 +148,11 @@ step_terms() {
   info "   - AERIS may withdraw them at any time. Delete them when you do not need them anymore."
   info "   - Austrian law applies. The open-source parts inside keep their own licences."
   info ""
+  if [[ "$SKIP_STEPS" == *",terms,"* ]]; then
+    info "Skipped with --skip=terms: the terms are not accepted."
+    record skipped
+    return
+  fi
   if [[ "$ACCEPT_TERMS" == true ]]; then
     info "You accepted the terms with the option --accept-terms."
     TERMS_ACCEPTED=true

@@ -1,4 +1,5 @@
 preflight.log
+warmup.log
 warmup/build/
 warmup/.gradle/
 warmup/.kotlin/

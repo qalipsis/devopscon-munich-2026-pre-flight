@@ -62,6 +62,46 @@ and **what it means for you**. Then you decide:
 At the end, a summary shows the result of each step. The script writes everything it shows into the
 file `preflight.log`. If something goes wrong, send this file with your question.
 
+### When a step fails
+
+The steps do not depend on each other: a step that fails does not stop the others. After a failed step,
+the script asks what to do:
+
+- press **Enter** to skip it and continue with the next step,
+- type **r** to run it again, for example after you started Docker or freed some disk space,
+- type **q** to stop.
+
+To skip steps from the start, for example a step that fails again and again on your computer, name them
+with `--skip`, separated by commas: `check`, `terms`, `pull`, `gradle`, `clone`.
+
+```shell
+./preflight.sh --skip=gradle
+./preflight.sh --yes --accept-terms --skip=gradle,clone
+```
+
+A skipped step is not lost: what it prepares is then done on the day, only slower on the network of the
+room. You can run it alone later (see below), and you can still do the workshop without it.
+
+**Step 4 (Gradle) fails.** The step prints the exit code of Gradle, what it means when it is known, and the
+last lines of Gradle's output. Everything Gradle printed is in the file `warmup.log`: send it with
+`preflight.log`. The most frequent causes:
+
+| Exit code | Cause | What to do |
+|---|---|---|
+| 137 | Docker stopped the container for lack of memory | Give Docker at least 5 GB of memory, then run the step again. |
+| 126 | `./gradlew` cannot be started, often after a download as a ZIP | `chmod +x warmup/gradlew jdk/gradlew`, then run the step again. |
+| 127 | Git for Windows changed the line endings of the scripts | `git config --global core.autocrlf input`, then download this folder again. |
+| 125 | Docker could not start the container | Read the Docker message above the code. |
+
+To see everything Gradle does, with the stack traces, run the step alone:
+
+```shell
+GRADLE_DEBUG=1 scripts/warmup.sh
+```
+
+If it still fails, skip it with `--skip=gradle`: the workshop builds the scenarios anyway, it only takes
+longer the first time.
+
 ## The five steps
 
 | Step | Why | What it does | What it means for you |
